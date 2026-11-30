@@ -45,7 +45,13 @@ cacheEntries=1024
 cacheTTL="5m"
 
 [image.review]
+# Basic Auth for /, /image-filter and /ocr, even when review is disabled.
+# Fill in username/password below; passwords require 16-256 characters.
+# IMAGE_REVIEW_USERNAME / IMAGE_REVIEW_PASSWORD can also be passed into the container.
+# Missing credentials disable pages only; the Bearer-protected APIs stay available.
 enabled=false
+username=""
+password=""
 
 [image.ocr]
 # The unified compose.yaml starts both image-filter and OCR in one process.

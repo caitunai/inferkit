@@ -40,6 +40,8 @@ cacheTTL="5m"
 
 API 沿用现有 `[auth.api]` 配置及 Bearer Token 验证，需一并配置有效的 `secret`（或项目现有 RSA 公钥）、`audience`、`issuers`。使用现有 API 客户端身份的 Token；`sub` 应为非数字的客户端标识，以符合当前项目的 API 身份分支。请勿为使用模型而关闭鉴权。
 
+浏览器页面 `/`、`/image-filter`、`/ocr` 使用独立的 Basic Auth，复用 `[image.review]` 下的 `username/password`（用户名不超过 128 字符，不能包含冒号或首尾空白；密码 16–256 字符）。无需启用 `image.review.enabled` 或配置数据库。缺少有效账号时页面返回 503，API 继续使用现有 Bearer Token；页面登录后执行检测仍须提供 API Token。通过 HTTPS 访问页面，账号配置见 [人工审核说明](IMAGE_REVIEW.md)。
+
 ### 创建 API Token
 
 新增命令直接使用 `[auth.api]` 的 `secret` 签发 HS256 Token，密钥至少需要 32 字节；audience 使用配置值，issuer 默认取 `issuers` 的第一项。命令不初始化 ONNX 模型或 Redis，标准输出仅包含 Token，便于复制到页面或用于脚本。

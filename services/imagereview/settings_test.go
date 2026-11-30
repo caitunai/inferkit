@@ -44,3 +44,25 @@ func TestCollectionAndAccessSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestPageCredentialsWithoutReviewOrDatabase(t *testing.T) {
+	t.Parallel()
+	settings := Settings{Username: "page-admin", Password: strings.Repeat("x", 16)}
+	if err := settings.ValidateCredentials(); err != nil {
+		t.Fatal("page credentials must not require review or a database", err)
+	}
+	for _, username := range []string{"", " admin", "admin ", "admin:user", strings.Repeat("x", 129)} {
+		invalid := settings
+		invalid.Username = username
+		if err := invalid.ValidateCredentials(); !errors.Is(err, ErrSettings) {
+			t.Fatal("invalid page username accepted")
+		}
+	}
+	for _, password := range []string{"", "short", strings.Repeat("x", 257)} {
+		invalid := settings
+		invalid.Password = password
+		if err := invalid.ValidateCredentials(); !errors.Is(err, ErrSettings) {
+			t.Fatal("invalid page password accepted")
+		}
+	}
+}

@@ -41,6 +41,7 @@ func nativeOCR(t *testing.T) (*ocr.Service, string) {
 func TestOCRAuthenticatedAPIIntegration(t *testing.T) {
 	service, dir := nativeOCR(t)
 	token := imageFilterAPIToken(t)
+	configureWorkbenchTestAccess(t)
 	s := NewServer("", gin.TestMode)
 	s.OCR = service
 	router := s.newRouter()
@@ -132,7 +133,9 @@ func assertOCRURL(t *testing.T, router http.Handler, token string, data []byte) 
 func assertOCRPage(t *testing.T, router http.Handler) {
 	t.Helper()
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/ocr", nil))
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/ocr", nil)
+	request.SetBasicAuth(imageFilterTestIdentity, workbenchTestPassword)
+	router.ServeHTTP(response, request)
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "本次 OCR 历史") {
 		t.Fatalf("OCR page: %d %s", response.Code, response.Body)
 	}

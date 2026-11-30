@@ -19,7 +19,19 @@ import (
 	"github.com/caitun/inferkit/services/imagefilter"
 )
 
-const imageFilterTestIdentity = "image-filter-test"
+const (
+	imageFilterTestIdentity = "image-filter-test"
+	workbenchTestPassword   = "test-only-native-workbench-password"
+)
+
+func configureWorkbenchTestAccess(t *testing.T) {
+	t.Helper()
+	for key, value := range map[string]string{"image.review.username": imageFilterTestIdentity, "image.review.password": workbenchTestPassword} {
+		previous := viper.Get(key)
+		viper.Set(key, value)
+		t.Cleanup(func() { viper.Set(key, previous) })
+	}
+}
 
 func TestImageFilterAuthenticatedAPIIntegration(t *testing.T) {
 	dir := os.Getenv("IMAGE_FILTER_TEST_MODEL")
@@ -39,6 +51,7 @@ func TestImageFilterAuthenticatedAPIIntegration(t *testing.T) {
 		}
 	})
 	token := imageFilterAPIToken(t)
+	configureWorkbenchTestAccess(t)
 	s := NewServer("", gin.TestMode)
 	s.ImageFilter = filter
 	router := s.newRouter()
@@ -131,6 +144,7 @@ func assertImageFilterPage(t *testing.T, router http.Handler) {
 	t.Helper()
 	response := httptest.NewRecorder()
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/image-filter", nil)
+	request.SetBasicAuth(imageFilterTestIdentity, workbenchTestPassword)
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "本次检测历史") {
 		t.Fatalf("image workbench: %d %s", response.Code, response.Body)

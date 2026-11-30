@@ -133,9 +133,9 @@ docker compose logs --tail=100 inferkit
 
 也可以在部署目录的 `.env` 中设置 `INFERKIT_IMAGE`。Compose 要求显式提供镜像名称，并拒绝将缺失的配置文件或模型目录自动创建成目录。可选变量：`INFERKIT_PORT`（宿主机端口，默认 8081）、`INFERKIT_CONFIG`（配置文件路径）、`INFERKIT_MODEL`（分类模型目录）、`INFERKIT_OCR_MODEL`（OCR 模型目录，默认 `./pp-ocrv6-medium`）。相对挂载路径以 Compose 文件所在目录为基准。
 
-默认仅将 `127.0.0.1:8081` 映射到容器 `8080`，可以直接接入现有 Nginx 的 `proxy_pass http://127.0.0.1:8081`。两个页面为 `/image-filter`、`/ocr`，对应 API 为 `POST /api/image/filter`、`POST /api/image/ocr`，使用同一套鉴权配置。人工审核启用后的路径仍为 `/image-review`。继续传递 `Host` 和 `X-Forwarded-Proto`。
+默认仅将 `127.0.0.1:8081` 映射到容器 `8080`，可以直接接入现有 Nginx 的 `proxy_pass http://127.0.0.1:8081`。首页 `/` 和两个页面 `/image-filter`、`/ocr` 使用 `image.review.username/password` 的 Basic Auth，账号缺失或不合法时页面返回 503；无需启用人工审核或配置 MySQL。对应 API 为 `POST /api/image/filter`、`POST /api/image/ocr`，继续使用原有 Bearer Token，页面密码不能代替 API Token。配置中心继续使用自己的 Basic Auth 账号，runtime API 继续使用 `X-API-Key`。人工审核启用后的路径仍为 `/image-review`。继续传递 `Host` 和 `X-Forwarded-Proto`。
 
-容器环境变量 `PORT` 默认是 `8080`，优先于 TOML 中的 `port`；Compose 固定保持该容器端口，`INFERKIT_PORT` 只改变宿主机映射。Compose 健康检查同时访问 `/image-filter` 和 `/ocr`，两者均成功才通过，不重复初始化模型或执行推理。启动宽限期为 90 秒，每轮检查超时为 8 秒。`docker compose ps` 可看到健康状态；Docker 的健康状态本身不会自动重启进程，当前重启策略在进程退出时生效。
+容器环境变量 `PORT` 默认是 `8080`，优先于 TOML 中的 `port`；Compose 固定保持该容器端口，`INFERKIT_PORT` 只改变宿主机映射。Compose 通过 `/usr/local/bin/inferkit-healthcheck` 向 `/api/image/filter` 和 `/api/image/ocr` 发送不带凭据的 POST，请求必须按原有鉴权返回 403 才通过；未注册的模型路由返回 404、网络错误或服务错误均失败。检查不依赖页面账号，不执行推理或计入用量上报。单独运行镜像时默认只检查分类 API。启动宽限期为 90 秒，每轮检查超时为 8 秒。`docker compose ps` 可看到健康状态；Docker 的健康状态本身不会自动重启进程，当前重启策略在进程退出时生效。更新到此版本时同时更新镜像与 Compose 文件，使健康检查与页面访问保护匹配。
 
 容器根目录只读，配置和模型只读挂载，临时文件放在独立 `/tmp`，持久文件放在数据卷。Compose 已覆盖镜像命令为 `serve`；直接使用镜像、不使用 Compose 时，镜像的默认命令仍为独立分类服务 `image-filter serve`。
 

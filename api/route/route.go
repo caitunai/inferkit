@@ -20,10 +20,10 @@ func InitRoute(r *base.Router, filter *imagefilter.Service, records *db.ImageSto
 
 	initPackageHandler(r)
 	if filter != nil {
-		r.GET("/image-filter", handler.ImageFilterPage(filter))
+		r.GET("/image-filter", pageAuthorized, handler.ImageFilterPage(filter))
 	}
 	if recognizer != nil {
-		r.GET("/ocr", handler.OCRPage(recognizer))
+		r.GET("/ocr", pageAuthorized, handler.OCRPage(recognizer))
 	}
 	initConfigCenterHandler(r)
 	initImageReviewHandler(r, records, tasks)
@@ -48,7 +48,7 @@ func initImageReviewHandler(r *base.Router, records *db.ImageStore, tasks *recla
 }
 
 func initPackageHandler(r *base.Router) {
-	r.GET("/", handler.HomePage)
+	r.GET("/", pageAuthorized, handler.HomePage)
 	r.GET("/assets/*filepath", handler.ServeAssetFile)
 	r.HEAD("/assets/*filepath", handler.ServeAssetFile)
 	r.NoRoute(handler.ServeRootStaticFiles)

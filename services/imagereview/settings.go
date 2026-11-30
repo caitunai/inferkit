@@ -40,6 +40,11 @@ func (s Settings) Validate(databaseConfigured bool) error {
 	if !s.Enabled {
 		return nil
 	}
+	return s.ValidateCredentials()
+}
+
+// ValidateCredentials checks shared page access independently of collection and review switches.
+func (s Settings) ValidateCredentials() error {
 	if !validUsername(s.Username) {
 		return ErrSettings
 	}

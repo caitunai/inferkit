@@ -180,7 +180,9 @@ cacheEntries=1024
 cacheTTL="5m"
 
 [image.review]
-# Separate administrator access; detection API tokens cannot annotate data.
+# Shared Basic Auth for /, /image-filter, /ocr and the review console.
+# Credentials also protect those pages when enabled=false; invalid/missing values
+# disable page access (503) without changing external API authentication.
 enabled=false
 username="image-review-admin"
 password="replace-with-at-least-16-random-characters"

@@ -18,6 +18,7 @@ import (
 
 	"github.com/caitun/inferkit/api/base"
 	"github.com/caitun/inferkit/db"
+	"github.com/caitun/inferkit/services/imagereview"
 )
 
 // EventReporter is the HTTP layer's narrow usage reporting contract.
@@ -51,6 +52,7 @@ var (
 	oauthCallbackPath     = "oauth/path/to/callback"
 	configCenterIsEnabled bool
 	configCenterAuth      gin.HandlerFunc
+	pageAuth              gin.HandlerFunc
 	// ErrJWTSigningMethod indicates unsupported JWT signing method.
 	ErrJWTSigningMethod = errors.New("unsupported JWT signing method")
 	// ErrJWTPublicKeyAbsent indicates JWT public key not found.
@@ -61,6 +63,7 @@ const unauthorizedMessage = "unauthorized"
 
 // InitMiddleware performs the init middleware operation.
 func InitMiddleware() {
+	configurePageAccess()
 	configureImageReviewAccess()
 	configureConfigCenterAccess(
 		viper.GetBool("configcenter.enabled"),
@@ -78,6 +81,29 @@ func InitMiddleware() {
 		log.Error().Err(err).Msg("parse oauth public key failed")
 		return
 	}
+}
+
+func configurePageAccess() {
+	pageAuth = nil
+	settings := imagereview.Configuration(viper.GetViper())
+	if settings.ValidateCredentials() == nil {
+		pageAuth = gin.BasicAuth(gin.Accounts{settings.Username: settings.Password})
+	}
+}
+
+// Page authentication belongs only on document routes: API callers continue to
+// send their existing Bearer token or runtime X-API-Key without a Basic challenge.
+func pageAuthorized(c *base.Context) {
+	c.Header("Cache-Control", "no-store")
+	c.Header("Vary", "Authorization")
+	c.Header("Referrer-Policy", "no-referrer")
+	if pageAuth == nil {
+		c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{
+			base.KeyStatus: http.StatusServiceUnavailable, base.KeyMessage: "页面访问账号未配置或不合法", base.KeyData: gin.H{},
+		})
+		return
+	}
+	pageAuth(c.Context)
 }
 
 func configureConfigCenterAccess(enabled bool, username, password string) {

@@ -76,6 +76,7 @@ COPY --from=onnxruntime /opt/onnxruntime/LICENSE /opt/onnxruntime/ThirdPartyNoti
 COPY --from=onnxruntime /opt/openvino/ /opt/openvino/
 COPY deploy/licenses/openvino-ep-LICENSE.txt /opt/openvino/licenses/LICENSE
 COPY --from=build --chmod=0555 /out/inferkit /usr/local/bin/inferkit
+COPY --chmod=0555 deploy/docker/healthcheck.sh /usr/local/bin/inferkit-healthcheck
 # Includes libdav1d.so* and libheif.so*; LD_LIBRARY_PATH below resolves them.
 COPY --from=build /opt/inferkit-image/ /opt/inferkit-image/
 COPY deploy/licenses/png-LICENSE.txt deploy/licenses/libvips-LICENSE.txt /usr/share/doc/inferkit/
@@ -85,7 +86,7 @@ USER 10001:10001
 EXPOSE 8080
 STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-    CMD curl --fail --silent --show-error --max-time 3 --output /dev/null "http://127.0.0.1:${PORT}/image-filter"
+    CMD ["/usr/local/bin/inferkit-healthcheck"]
 ENTRYPOINT ["/usr/local/bin/inferkit"]
 CMD ["--config", "/etc/inferkit/app.toml", "image-filter", "serve"]
 

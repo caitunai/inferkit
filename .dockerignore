@@ -28,6 +28,8 @@ deploy/**
 !deploy/licenses/png-LICENSE.txt
 !deploy/licenses/libvips-LICENSE.txt
 !deploy/licenses/openvino-ep-LICENSE.txt
+!deploy/docker/
+!deploy/docker/healthcheck.sh
 !scripts/
 scripts/**
 !scripts/prepare-onnxruntime-linux.sh

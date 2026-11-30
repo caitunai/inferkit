@@ -22,6 +22,8 @@ password="替换为至少16个字符的独立管理密码"
 
 数据库连接继续使用已有 `[db]` 配置。审核用户名最长 128 个字符，不能包含冒号或首尾空白；密码为 16–256 个字符。通过 HTTPS 访问管理页面。默认 `image.review.enabled=false`，关闭审核页面不会停止已启用的结果采集；关闭采集也可继续审核已保存的历史记录。
 
+首页 `/`、图片检测 `/image-filter` 和 OCR `/ocr` 也使用同一组 `image.review.username/password` 进行 Basic Auth。即使 `image.review.enabled=false` 或未配置数据库，这组账号仍用于保护页面；账号缺失或不合法时这些页面返回 503，服务和对外 API 仍可运行。配置中心继续使用自己的 `configcenter.username/password`。已有 `/api/*` 的 Bearer Token 和 `/config-center/api/runtime/*` 的 `X-API-Key` 鉴权保持原有行为，页面密码不能替代接口凭据。修改账号后重启应用生效。
+
 首次部署或尚未应用既有表迁移时，先执行迁移；已有完整结果表的十分类升级无需新增迁移。前端及 Go 二进制按以下顺序构建：
 
 ```bash
