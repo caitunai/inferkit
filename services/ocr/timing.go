@@ -34,7 +34,7 @@ func (s *Service) readImage(ctx context.Context, source imageinput.Source) (*ima
 	}
 	trace := imagetiming.From(ctx)
 	done := imagetiming.Measure(ctx, imagetiming.SourceRead)
-	data, err := imageinput.Read(ctx, s.http, source, s.config.MaxBytes)
+	data, err := s.local.Read(ctx, s.http, source, s.config.MaxBytes)
 	done(err)
 	trace.Input(kind, len(data))
 	if err != nil {

@@ -13,6 +13,7 @@ import (
 	"github.com/rs/zerolog/log"
 	ort "github.com/yalue/onnxruntime_go"
 
+	"github.com/caitun/inferkit/services/imageinput"
 	"github.com/caitun/inferkit/services/imagetiming"
 	"github.com/caitun/inferkit/services/resource"
 )
@@ -37,6 +38,7 @@ type Result struct {
 type Service struct {
 	engine       *engine
 	http         *resty.Client
+	local        *imageinput.LocalStore
 	cache        *resultStore
 	requests     chan struct{}
 	closeErr     error
@@ -80,12 +82,16 @@ func newWithPlanContext(ctx context.Context, c Config, plan executionPlan) (*Ser
 	if err = validatePreprocessor(m); err != nil {
 		return nil, err
 	}
+	local, err := imageinput.NewLocal(c.Input)
+	if err != nil {
+		return nil, errors.Join(ErrConfig, err)
+	}
 	e, err := newEngine(ctx, c, plan, m, data)
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err, local.Close())
 	}
 	service := &Service{
-		engine: e, http: newDownloader(c, plan), config: c, plan: plan, labels: slices.Clone(m.Labels), modelSHA256: m.SHA256,
+		engine: e, http: newDownloader(c, plan), local: local, config: c, plan: plan, labels: slices.Clone(m.Labels), modelSHA256: m.SHA256,
 		classes: m.classes(), labelProfile: m.LabelProfile,
 		requests: make(chan struct{}, plan.requests), cache: newResultStore(c),
 	}
@@ -108,7 +114,7 @@ func (s *Service) Close() error {
 		s.mu.Unlock()
 		s.active.Wait()
 		s.http.GetClient().CloseIdleConnections()
-		s.closeErr = s.engine.close()
+		s.closeErr = errors.Join(s.engine.close(), s.local.Close())
 	})
 	return s.closeErr
 }

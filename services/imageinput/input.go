@@ -14,7 +14,7 @@ import (
 )
 
 // Source uses Reader when present. URL then describes that file and is never fetched.
-// Readers remain caller-owned; only the CLI may open local paths.
+// Readers remain caller-owned. HTTP clients cannot supply arbitrary local paths.
 type Source struct {
 	Reader io.Reader
 	URL    string
@@ -22,14 +22,19 @@ type Source struct {
 
 // ValidateURL checks the supported HTTP(S) image URL syntax.
 func ValidateURL(raw string) error {
+	_, err := parseSourceURL(raw)
+	return err
+}
+
+func parseSourceURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
 	if err != nil {
-		return errors.Join(ErrURL, err)
+		return nil, errors.Join(ErrURL, err)
 	}
 	if (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil || u.Fragment != "" || len(raw) > 8192 {
-		return ErrURL
+		return nil, ErrURL
 	}
-	return nil
+	return u, nil
 }
 
 // NewDownloader constructs a shared, bounded download transport.

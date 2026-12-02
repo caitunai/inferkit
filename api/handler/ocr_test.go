@@ -36,6 +36,7 @@ func TestOCRHTTPResponses(t *testing.T) {
 		{imageinput.ErrTooLarge, http.StatusRequestEntityTooLarge},
 		{errors.Join(ocr.ErrLineRecognition, imageinput.ErrTooLarge), http.StatusRequestEntityTooLarge},
 		{imageinput.ErrDownload, http.StatusBadGateway},
+		{imageinput.ErrLocalFile, http.StatusServiceUnavailable},
 		{ocr.ErrInference, http.StatusInternalServerError},
 		{errors.Join(ocr.ErrInference, context.Canceled), http.StatusRequestTimeout},
 	}

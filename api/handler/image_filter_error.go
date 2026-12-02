@@ -9,6 +9,7 @@ import (
 
 	"github.com/caitun/inferkit/api/base"
 	"github.com/caitun/inferkit/services/imagefilter"
+	"github.com/caitun/inferkit/services/imageinput"
 )
 
 const (
@@ -17,6 +18,9 @@ const (
 )
 
 func imageFilterErrorCode(err error) string {
+	if errors.Is(err, imageinput.ErrLocalFile) {
+		return "image_local_source_failed"
+	}
 	if errors.Is(err, imagefilter.ErrDNS) {
 		return imageCodeDNS
 	}
@@ -31,6 +35,8 @@ func imageFilterStage(err error) string {
 		return "resolve"
 	case errors.Is(err, imagefilter.ErrURL):
 		return "validate_url"
+	case errors.Is(err, imageinput.ErrLocalFile):
+		return "local_read"
 	case errors.Is(err, imagefilter.ErrDownload):
 		return "download"
 	case errors.Is(err, imagefilter.ErrPreprocess):
@@ -73,6 +79,9 @@ func logImageFilterError(c *base.Context, err error, status int) {
 
 // net/http URL errors contain the complete URL, including potentially signed query parameters.
 func imageFilterLogCause(err error) string {
+	if errors.Is(err, imageinput.ErrLocalFile) {
+		return imageinput.ErrLocalFile.Error()
+	}
 	if requestErr, ok := errors.AsType[*url.Error](err); ok {
 		return imageFilterLogCause(requestErr.Err)
 	}

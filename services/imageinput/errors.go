@@ -13,4 +13,8 @@ var (
 	ErrDNS = errors.New("image host DNS resolution failed")
 	// ErrDownload identifies a failed image download.
 	ErrDownload = errors.New("image download failed")
+	// ErrLocalConfig identifies invalid URL mappings or unavailable configured roots.
+	ErrLocalConfig = errors.New("invalid local image mapping configuration")
+	// ErrLocalFile identifies a failed mapped-file read without allowing CDN fallback.
+	ErrLocalFile = errors.New("local image source unavailable")
 )

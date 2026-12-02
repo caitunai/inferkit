@@ -30,6 +30,13 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - type: bind
+        source: ${INFERKIT_IMAGE_DIRECTORY:?Set INFERKIT_IMAGE_DIRECTORY to the host OSS mount}
+        target: /mnt/oss
+        read_only: true
+        bind:
+          create_host_path: false
+          propagation: rslave
       - inferkit-data:/var/lib/inferkit
     read_only: true
     tmpfs:

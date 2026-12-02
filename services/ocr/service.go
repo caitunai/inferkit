@@ -42,6 +42,7 @@ type Service struct {
 	detector   *model
 	recognizer *model
 	http       *resty.Client
+	local      *imageinput.LocalStore
 	lease      *onnx.Lease
 	slots      chan struct{}
 	closeErr   error
@@ -85,6 +86,10 @@ func newWithPlanContext(ctx context.Context, c Config, plan executionPlan) (*Ser
 		return nil, errors.Join(ErrModel, err)
 	}
 	s := &Service{calls: make(map[*call]struct{}), lease: lease, config: c, dictionary: dictionary, plan: plan, execution: newExecutor(plan), slots: make(chan struct{}, plan.images)}
+	s.local, err = imageinput.NewLocal(c.Input)
+	if err != nil {
+		return nil, errors.Join(ErrConfig, err, s.closeResources())
+	}
 	if err = s.loadModels(); err != nil {
 		return nil, errors.Join(err, s.closeResources())
 	}
@@ -225,6 +230,7 @@ func (s *Service) Close() error {
 
 func (s *Service) closeResources() error {
 	var errs []error
+	errs = append(errs, s.local.Close())
 	if s.http != nil {
 		s.http.GetClient().CloseIdleConnections()
 	}

@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/caitun/inferkit/services/imageinput"
@@ -95,5 +97,33 @@ func TestConfigurationRejectsInvalidLimits(t *testing.T) {
 	v.Set("image.filter.maxBytes", 0)
 	if err := Configuration(v).validate(); !errors.Is(err, ErrConfig) {
 		t.Fatalf("explicit zero limit: %v", err)
+	}
+}
+
+func TestConfiguredLocalImageSource(t *testing.T) {
+	t.Parallel()
+	directory := t.TempDir()
+	if err := os.WriteFile(filepath.Join(directory, "image.jpeg"), []byte(testImageBody), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	v := viper.New()
+	v.Set("image.input.localMappings", []map[string]string{{"urlPrefix": "https://cdn.example.com/images/", "directory": directory}})
+	c := Configuration(v)
+	local, err := imageinput.NewLocal(c.Input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if closeErr := local.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	})
+	service := &Service{config: c, local: local}
+	data, err := service.readSource(t.Context(), Source{URL: "https://cdn.example.com/images/image.jpeg"})
+	if err != nil || string(data) != testImageBody {
+		t.Fatalf("configured local source: %q %v", data, err)
+	}
+	if _, err = service.readSource(t.Context(), Source{URL: "https://cdn.example.com/images/missing.jpeg"}); !errors.Is(err, ErrSource) || !errors.Is(err, imageinput.ErrLocalFile) {
+		t.Fatalf("local source failure classification: %v", err)
 	}
 }

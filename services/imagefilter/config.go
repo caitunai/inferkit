@@ -52,6 +52,7 @@ var (
 
 // Config specifies model assets, input bounds and result cache settings.
 type Config struct {
+	Input              *imageinput.Config
 	Model              string
 	Library            string
 	Provider           string
@@ -70,6 +71,7 @@ type Config struct {
 // Configuration reads image.filter after the root command merges configuration.
 func Configuration(v *viper.Viper) Config {
 	c := Config{
+		Input: imageinput.Configuration(v),
 		Model: v.GetString("image.filter.model"), Library: v.GetString("image.filter.library"),
 		Timeout: 30 * time.Second, CacheTTL: 5 * time.Minute,
 		MaxBytes: 10 << 20, MaxPixels: 20_000_000,
@@ -108,6 +110,9 @@ func (c Config) validate() error {
 	}
 	if c.Threads < 0 || c.WarmupRuns < 0 || c.WarmupRuns > maximumWarmupRuns {
 		return ErrConfig
+	}
+	if err := c.Input.Validate(); err != nil {
+		return errors.Join(ErrConfig, err)
 	}
 	return errors.Join(c.validateMemory(), (onnx.Backend{Provider: c.Provider, ComputeUnits: c.CoreMLComputeUnits}).Validate())
 }

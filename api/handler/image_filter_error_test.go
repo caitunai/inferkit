@@ -3,16 +3,19 @@ package handler
 import (
 	"bytes"
 	"errors"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/rs/zerolog"
 
 	"github.com/caitun/inferkit/services/imagefilter"
+	"github.com/caitun/inferkit/services/imageinput"
 )
 
 func TestDNSFailureIsLoggedWithoutSignedURL(t *testing.T) {
@@ -48,6 +51,7 @@ func TestImageFailureStagesAndDNSCode(t *testing.T) {
 		{imagefilter.ErrURL, "validate_url"},
 		{imagefilter.ErrDNS, "resolve"},
 		{imagefilter.ErrDownload, "download"},
+		{imageinput.ErrLocalFile, "local_read"},
 		{imagefilter.ErrPreprocess, "preprocess"},
 		{imagefilter.ErrInference, "inference"},
 		{ErrImageResultSave, "persist"},
@@ -59,5 +63,23 @@ func TestImageFailureStagesAndDNSCode(t *testing.T) {
 	}
 	if code := imageFilterErrorCode(errors.Join(imagefilter.ErrDownload, imagefilter.ErrDNS)); code != imageCodeDNS {
 		t.Fatalf("DNS failure code: %s", code)
+	}
+}
+
+func TestLocalImageFailureDoesNotExposeFilesystemPaths(t *testing.T) {
+	t.Parallel()
+	var output bytes.Buffer
+	logger := zerolog.New(&output)
+	failure := errors.Join(imageinput.ErrLocalFile, &os.PathError{Op: "open", Path: "/mnt/oss/private-image.jpeg", Err: fs.ErrNotExist})
+	checker := imageCheckerStub{check: func(imagefilter.Source) (imagefilter.Result, error) { return imagefilter.Result{}, failure }}
+	request := httptest.NewRequestWithContext(logger.WithContext(t.Context()), http.MethodPost, "/image/filter", strings.NewReader(`{"url":"https://cdn.example.com/private-image.jpeg"}`))
+	request.Header.Set("Content-Type", "application/json")
+	response := serveFilterRequest(request, checker)
+	if response.Code != http.StatusServiceUnavailable || !strings.Contains(response.Body.String(), "image_local_source_failed") {
+		t.Fatalf("local read response: %d %s", response.Code, response.Body)
+	}
+	combined := output.String() + response.Body.String()
+	if strings.Contains(combined, "/mnt/oss") || strings.Contains(combined, "private-image.jpeg") {
+		t.Fatal("local image path leaked into logs or API response")
 	}
 }

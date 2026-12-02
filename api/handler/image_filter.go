@@ -86,16 +86,30 @@ func imageFilterStatus(err error) (int, string) {
 		return http.StatusRequestEntityTooLarge, "image too large"
 	case imageRequestTimedOut(err):
 		return http.StatusRequestTimeout, "image request canceled or timed out"
-	case errors.Is(err, imagefilter.ErrURL), errors.Is(err, imagefilter.ErrInput):
-		return http.StatusBadRequest, "invalid image or URL"
-	case errors.Is(err, imagefilter.ErrDownload):
-		return http.StatusBadGateway, "image download failed"
+	}
+	if status, message, matched := imageSourceStatus(err); matched {
+		return status, message
+	}
+	switch {
 	case errors.Is(err, imagefilter.ErrBusy):
 		return http.StatusTooManyRequests, "image filter busy"
 	case errors.Is(err, imagefilter.ErrClosed):
 		return http.StatusServiceUnavailable, "image filter unavailable"
 	default:
 		return http.StatusInternalServerError, "image inference failed"
+	}
+}
+
+func imageSourceStatus(err error) (int, string, bool) {
+	switch {
+	case errors.Is(err, imageinput.ErrLocalFile):
+		return http.StatusServiceUnavailable, "local image source unavailable", true
+	case errors.Is(err, imagefilter.ErrURL), errors.Is(err, imagefilter.ErrInput):
+		return http.StatusBadRequest, "invalid image or URL", true
+	case errors.Is(err, imagefilter.ErrDownload):
+		return http.StatusBadGateway, "image download failed", true
+	default:
+		return 0, "", false
 	}
 }
 

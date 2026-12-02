@@ -18,7 +18,7 @@ func newDownloader(c Config, plan executionPlan) *resty.Client {
 
 func (s *Service) readSource(ctx context.Context, src Source) ([]byte, error) {
 	done := imagetiming.Measure(ctx, imagetiming.SourceRead)
-	data, err := imageinput.Read(ctx, s.http, src, s.config.MaxBytes)
+	data, err := s.local.Read(ctx, s.http, src, s.config.MaxBytes)
 	done(err)
 	if trace := imagetiming.From(ctx); trace != nil {
 		trace.Input(sourceKind(src), len(data))

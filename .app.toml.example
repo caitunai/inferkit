@@ -155,6 +155,12 @@ provider="file"
 activeKey="config-key-v1"
 keyring="/absolute/path/to/config-center-keys.json"
 
+# Optional shared source mapping for image filter and OCR. The directory must
+# exist inside the container before startup. No HTTP fallback on mapped failures.
+# [[image.input.localMappings]]
+# urlPrefix="https://cdn.caitun.com/fingergraffiti/images/"
+# directory="/mnt/oss/fingergraffiti/images"
+
 [image.filter]
 # cpu 保持现有结果；auto 在 macOS ARM 尝试 CoreML，其他平台使用 CPU。
 provider="cpu"

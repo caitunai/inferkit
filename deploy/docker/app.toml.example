@@ -28,6 +28,12 @@ secret=""
 audience="inferkit-image-api"
 issuers=["inferkit"]
 
+# compose.yaml mounts INFERKIT_IMAGE_DIRECTORY at /mnt/oss. Use container paths.
+# Missing/unreadable mapped files return errors without falling back to the CDN.
+# [[image.input.localMappings]]
+# urlPrefix="https://cdn.caitun.com/fingergraffiti/images/"
+# directory="/mnt/oss/fingergraffiti/images"
+
 [image.filter]
 # cpu 保持现有结果；auto 在 macOS ARM 尝试 CoreML，其他平台使用 CPU。
 provider="cpu"

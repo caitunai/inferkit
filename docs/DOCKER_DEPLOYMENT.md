@@ -13,6 +13,37 @@ Debian 13 是当前容器运行环境；原生库使用容器内的 glibc。宿�
 
 配置、训练模型、密钥和数据库内容通过外部配置或挂载提供。`.dockerignore` 使用构建输入白名单，排除 `.git`、本机 `.app.toml` / `.env`、模型权重、私钥、依赖目录和已有构建产物，避免它们进入镜像或 CI 构建缓存。
 
+## 从宿主机 OSS 挂载读取图片
+
+先构建或拉取包含本功能的新版本镜像。调用方继续传原有 URL，服务端可将指定 CDN 路径映射到容器内的只读目录，分类的默认/libvips/Go 入口和 OCR 共用此设置。例如宿主机已经挂载 OSS 到 `/path/to/mnt/disk`，文件为 `/path/to/mnt/disk/fingergraffiti/images/bb706df8-a04f-4d86-b993-707727afa17b.jpeg`，则：
+
+1. 将更新后的 `deploy/docker/compose.yaml` 复制到部署目录。在实际使用的 `app.toml` 中启用映射：
+
+   ```toml
+   [[image.input.localMappings]]
+   urlPrefix="https://cdn.caitun.com/fingergraffiti/images/"
+   directory="/mnt/oss/fingergraffiti/images"
+   ```
+
+   此时上述 CDN URL 会读取 `/mnt/oss/fingergraffiti/images/bb706df8-a04f-4d86-b993-707727afa17b.jpeg`，不会下载 CDN 图片。`directory` 必须填写容器内路径，不能直接填写宿主机路径。根目录在启动时打开并检查；映射无效、目录缺失或不可进入时启动失败。
+
+2. 指定宿主机 OSS 目录，使用单个 Compose 文件重建服务：
+
+   ```bash
+   export INFERKIT_IMAGE_DIRECTORY=/path/to/mnt/disk
+   docker compose up -d --force-recreate
+   ```
+
+   也可在部署目录的 `.env` 中设置 `INFERKIT_IMAGE_DIRECTORY=/path/to/mnt/disk`，让后续 Compose 命令自动读取。主 `compose.yaml` 已将该目录只读挂载到 `/mnt/oss`，禁止自动创建缺失的宿主机目录；变量未设置时会直接报错。无需其他 Compose 文件，也无需在容器内安装 OSS/FUSE 驱动、授予特权模式或额外 capabilities；OSS 驱动继续运行在宿主机。
+
+映射精确匹配协议、域名（含显式端口）和以 `/` 结尾的 URL 路径前缀；最多 16 条，重叠时选择最长路径前缀。URL 路径解码一次，拒绝 `..`、空路径分量、反斜杠和越界符号链接；只接受普通文件，继续限制图片字节数和像素数。上传文件仍优先，原始 URL 继续用于响应、缓存和结果记录。未匹配的 URL、带查询参数的 URL 仍走原 HTTP 下载流程；后者保留签名、缩放和裁剪等 CDN 语义。如果必须完全禁止 CDN 请求，请只提交无查询参数且命中已配置前缀的 URL。
+
+**命中映射后不回退网络**：文件缺失、权限不足、空文件、目录、越界链接等读取失败返回 `503` 和 `image_local_source_failed`；非法相对路径返回 `400`，超出大小限制返回 `413`。不会再尝试更短前缀或原 URL，也不会将本地路径放入 API 响应和请求错误日志。内容解码与模型推理保持原流程。
+
+容器账户为 UID/GID `10001:10001`；rootless Docker 会映射为宿主机的 subordinate UID。该账户必须能进入每层目录并读取文件；FUSE/OSS 挂载还需按驱动要求允许该宿主机映射用户访问，具体配置可能涉及 `allow_other` 和目录权限。先在宿主机完成挂载再启动容器。主 Compose 文件使用 `rslave` 接收宿主机挂载变化，但它依赖宿主机的共享挂载设置；重新挂载 OSS 后应重建容器，确保应用重新打开正确的根目录。挂载传播规则见 [Docker bind mounts](https://docs.docker.com/engine/storage/bind-mounts/#configure-bind-propagation)。暂未启用本地映射时仍需提供存在且可读的 `INFERKIT_IMAGE_DIRECTORY`，或在自己的 Compose 文件中移除 `/mnt/oss` 挂载。
+
+本功能减少的是命中映射时的 CDN HTTP 请求：每张图片改为一次受限的文件读取，不新增 Redis/MySQL 调用、文件内容缓存或后台 goroutine。读取前、各次读取和读取后检查取消信号，但内核中阻塞的 FUSE 文件操作不保证能被 Go context 中断；应在 OSS 挂载驱动配置重试/超时，并保留现有请求容量上限。实际延迟、内网流量和挂载故障行为应在目标部署环境验收，本机测试不能代表 OSS 挂载性能。
+
 ## GitHub Actions 构建和发布
 
 工作流文件为 `.github/workflows/docker.yml`，名称是 **Debian 13 amd64 image**。构建和 lint 的 runner 均固定为 `ubuntu-24.04`，不跟随 `ubuntu-latest` 迁移；Docker 内仍使用 Debian 13。lint 使用 Go `1.27.x` 和 golangci-lint `v2.15.0`，与本机验证版本对齐。旧版 errcheck 会误判 `errors.AsType` 返回的匹配值，新版本已修正，不需要修改错误处理或放宽 lint 规则。[errcheck 的 AsType 支持](https://github.com/kisielk/errcheck/blob/v1.30.0/errcheck/errcheck.go#L399)
@@ -125,13 +156,14 @@ Compose 使用单个 `inferkit` service，执行一次 `serve`，在同一个进
 ```bash
 cd /srv/inferkit
 export INFERKIT_IMAGE=ghcr.io/example/inferkit:latest
+export INFERKIT_IMAGE_DIRECTORY=/path/to/mnt/disk
 docker compose pull
 docker compose up -d
 docker compose ps
 docker compose logs --tail=100 inferkit
 ```
 
-也可以在部署目录的 `.env` 中设置 `INFERKIT_IMAGE`。Compose 要求显式提供镜像名称，并拒绝将缺失的配置文件或模型目录自动创建成目录。可选变量：`INFERKIT_PORT`（宿主机端口，默认 8081）、`INFERKIT_CONFIG`（配置文件路径）、`INFERKIT_MODEL`（分类模型目录）、`INFERKIT_OCR_MODEL`（OCR 模型目录，默认 `./pp-ocrv6-medium`）。相对挂载路径以 Compose 文件所在目录为基准。
+也可以在部署目录的 `.env` 中设置 `INFERKIT_IMAGE` 和 `INFERKIT_IMAGE_DIRECTORY`。Compose 要求显式提供镜像名称和宿主机图片目录，并拒绝将缺失的配置文件、模型目录或图片目录自动创建成目录。可选变量：`INFERKIT_PORT`（宿主机端口，默认 8081）、`INFERKIT_CONFIG`（配置文件路径）、`INFERKIT_MODEL`（分类模型目录）、`INFERKIT_OCR_MODEL`（OCR 模型目录，默认 `./pp-ocrv6-medium`）。相对挂载路径以 Compose 文件所在目录为基准。
 
 默认仅将 `127.0.0.1:8081` 映射到容器 `8080`，可以直接接入现有 Nginx 的 `proxy_pass http://127.0.0.1:8081`。首页 `/` 和两个页面 `/image-filter`、`/ocr` 使用 `image.review.username/password` 的 Basic Auth，账号缺失或不合法时页面返回 503；无需启用人工审核或配置 MySQL。对应 API 为 `POST /api/image/filter`、`POST /api/image/ocr`，继续使用原有 Bearer Token，页面密码不能代替 API Token。配置中心继续使用自己的 Basic Auth 账号，runtime API 继续使用 `X-API-Key`。人工审核启用后的路径仍为 `/image-review`。继续传递 `Host` 和 `X-Forwarded-Proto`。
 

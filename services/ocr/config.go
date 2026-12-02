@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/caitun/inferkit/services/imageinput"
 	"github.com/caitun/inferkit/services/onnx"
 	"github.com/spf13/viper"
 )
@@ -38,6 +39,7 @@ var (
 // Config specifies local model files and bounds memory, CPU and request duration.
 // SHA256 fields are optional deployment pins; when set they must match exactly.
 type Config struct {
+	Input                *imageinput.Config
 	DetectionModel       string
 	RecognitionModel     string
 	Dictionary           string
@@ -71,6 +73,7 @@ type Config struct {
 // HTTP service is controlled separately by image.ocr.enabled.
 func Configuration(v *viper.Viper) Config {
 	c := Config{
+		Input:          imageinput.Configuration(v),
 		DetectionModel: "models/pp-ocrv6-medium/det.onnx", RecognitionModel: "models/pp-ocrv6-medium/rec.onnx",
 		Dictionary: "models/pp-ocrv6-medium/dict.txt", Timeout: 60 * time.Second, MaxBytes: 10 << 20, MaxPixels: 20_000_000,
 		DetectionMaxSide: 960, RecognitionHeight: 48, RecognitionMaxWidth: 2048,
@@ -122,6 +125,9 @@ func readLimits(v *viper.Viper, c *Config) {
 func (c Config) validate() error {
 	if c.DetectionModel == "" || c.RecognitionModel == "" || c.Dictionary == "" {
 		return ErrConfig
+	}
+	if err := c.Input.Validate(); err != nil {
+		return errors.Join(ErrConfig, err)
 	}
 	return errors.Join(c.validateResources(), c.validateShapes(), c.validateThresholds(), c.validateExecution())
 }

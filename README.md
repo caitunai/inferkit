@@ -585,6 +585,10 @@ atlas migrate apply --env local
 
 新增 `ocr SOURCE [SOURCE...]` 和现有 `serve` 下的 `POST /api/image/ocr`，输入支持 JPEG、WebP、PNG、AVIF。默认部署模型为 PP-OCRv6 medium；检测、识别模型、配套字典和资源限制均可配置。模型准备、CLI/API调用和部署说明见 [OCR 文档](docs/OCR.md)。
 
+### 通过 OSS 挂载读取图片
+
+分类与 OCR 支持 `[[image.input.localMappings]]`，将指定 CDN URL 前缀映射到容器内的只读目录。调用方 URL 无需改动；命中后直接读文件，文件读取失败返回错误，**不回退 CDN**。容器挂载、配置示例和权限说明见 [Docker 部署](docs/DOCKER_DEPLOYMENT.md#从宿主机-oss-挂载读取图片)。
+
 ### Pulse 请求统计
 
 Pulse 配置分为 `[pulse.server]` 和 `[pulse.app]`，完整示例见 `.app.toml.example`。共享的 `[pulse.server]` 包含完整的 HS256 `secret`、接口 `url` 和 `audience`，可以通过现有 HTTP `configload.targets` 在启动时加载；也可使用 `PULSE_SERVER_SECRET` 环境变量提供签名密钥。本地的 `[pulse.app]` 包含 `enabled`、`issuer`、tenant/app/platform、超时、JWT 有效期和连接池等设置。设置 `pulse.app.enabled=true` 启用统计；默认 issuer 为 `inferkit-server`，tenant/app/platform 为 `1/3/1`。原有平铺的 `pulse.*` 配置需迁移到对应子段。启用时配置无效会阻止 `serve` 启动，脱敏的 secret 不能用于真实签名。
