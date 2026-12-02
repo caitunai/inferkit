@@ -7,11 +7,27 @@
 
 Debian 13 是当前容器运行环境；原生库使用容器内的 glibc。宿主机需具备可用的 amd64 Docker Engine 和相应内核支持。Debian 11 专用构建、ABI 基线检查及 systemd 发布包已移除。
 
-前端由 Node 24 构建，随后嵌入 Go 二进制；Go 使用 `golang:1.27-trixie`、CGO 和 `GOAMD64=v1` 编译。镜像包含固定的 ONNX Runtime CPU 1.31.1 及其系统依赖，通过共享脚本下载官方包、校验 SHA-256 并核对 C API 版本；另外打包 OpenVINO EP 1.8.1 的 CPU-only 运行库，支持显式选择 OpenVINO FP32。默认仍为 CPU EP。默认启用 `WITH_VIPS=true` 及 Go 标准 SIMD，并在私有前缀构建固定的 libvips 8.18.7、libheif 1.23.7、dav1d 1.5.4、Highway 1.4.0；JPEG 使用 Debian libjpeg62-turbo。
+前端由 Node 24 构建，随后嵌入 Go 二进制；Go 使用 `golang:1.27-trixie`、CGO 和 `GOAMD64=v1` 编译。镜像包含固定的 ONNX Runtime CPU 1.31.1 及其系统依赖，通过共享脚本从 Microsoft NuGet 下载官方包、校验 SHA-256 并核对 C API 版本；另外打包 OpenVINO EP 1.8.1 的 CPU-only 运行库，支持显式选择 OpenVINO FP32。默认仍为 CPU EP。默认启用 `WITH_VIPS=true` 及 Go 标准 SIMD，并在私有前缀构建固定的 libvips 8.18.7、libheif 1.23.7、dav1d 1.5.4、Highway 1.4.0；JPEG 使用 Debian libjpeg62-turbo。
 
 公开测试图片作为普通 Git 文件提交，避免 checkout 后留下 LFS 指针而使解码测试失败；模型权重继续使用 LFS，CI 不为测试拉取私有业务模型。[可移植 SIMD 与测试素材](PORTABLE_SIMD.md)
 
 配置、训练模型、密钥和数据库内容通过外部配置或挂载提供。`.dockerignore` 使用构建输入白名单，排除 `.git`、本机 `.app.toml` / `.env`、模型权重、私钥、依赖目录和已有构建产物，避免它们进入镜像或 CI 构建缓存。
+
+## ONNX Runtime 下载来源和离线准备
+
+`scripts/prepare-onnxruntime-linux.sh` 固定下载微软发布的 [Microsoft.ML.OnnxRuntime 1.31.1](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime/1.31.1)，使用 NuGet V3 地址 `https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.31.1/microsoft.ml.onnxruntime.1.31.1.nupkg`，不再访问 GitHub release。版本保持 1.31.1，以匹配 Go 绑定的 C API 31。
+
+NuGet 包是 ZIP，脚本先验证固定 SHA-256，再用 Python 标准库仅复制 `runtimes/linux-x64/native/` 中的两份运行库、`build/native/include/` 中的头文件和包内许可证；不会将 Windows、ARM64 或 .NET 组件放入运行镜像。它校验包 ID、版本、ELF 架构和 C API，并生成原有 `include/`、`lib/`、`LICENSE`、`ThirdPartyNotices.txt`、`VERSION_NUMBER` 结构及 `libonnxruntime.so`、`libonnxruntime.so.1` 软链接。现有 Docker 构建调用和应用中的库路径无需改变；准备阶段需要 `python3`、`sha256sum` 和联网时的 `curl`，Docker 构建阶段已包含这些工具。
+
+也可以预先下载同一份官方 `.nupkg`，在离线环境执行：
+
+```bash
+bash scripts/prepare-onnxruntime-linux.sh /path/to/onnxruntime \
+  /path/to/microsoft.ml.onnxruntime.1.31.1.nupkg
+bash scripts/check-onnxruntime-api.sh /path/to/onnxruntime
+```
+
+输出目录必须不存在。离线包与在线下载执行相同的校验，原有 GitHub `.tgz` 包不再作为输入。校验或解包失败会清理本次 staging 和锁；已有输出或其他任务的锁不会被覆盖。使用 `ONNXRUNTIME_TEST_ARCHIVE=/path/to/microsoft.ml.onnxruntime.1.31.1.nupkg python3 -B -m unittest discover -s scripts/tests -p test_deployment.py -v` 可执行包含真实官方包的回归测试。
 
 ## 从宿主机 OSS 挂载读取图片
 
