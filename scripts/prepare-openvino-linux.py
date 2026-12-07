@@ -75,7 +75,7 @@ def package(output, supplied_archive=None):
                 copy_member(archive, f"onnxruntime_ep_openvino-{VERSION}.dist-info/METADATA", licenses / "METADATA")
             (stage / "VERSION").write_text(VERSION + "\n", encoding="utf-8")
             # TemporaryDirectory uses 0700; the runtime itself must be readable
-            # by the final non-root container account.
+            # by the runtime container account.
             for directory in (stage, libraries, licenses):
                 directory.chmod(0o755)
             stage.rename(output)

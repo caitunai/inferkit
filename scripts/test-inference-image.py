@@ -110,7 +110,7 @@ def container_command(image, models, config, name):
               (PROJECT / "services/ocr/testdata", "/fixtures/text"),
               (PROJECT / "services/imagefilter/testdata", "/fixtures/formats"))
     args = ["docker", "run", "--rm", "--name", name, "--pull=never", "--network=none", "--read-only",
-            "--user=10001:10001", "--cpus=2", "--memory=4g", "--cap-drop=ALL",
+            "--cpus=2", "--memory=4g", "--cap-drop=ALL",
             "--security-opt=no-new-privileges:true", "--tmpfs", "/tmp:size=128m,mode=1777"]
     for source, destination in mounts:
         args.extend(["--mount", f"type=bind,source={source},target={destination},readonly"])
@@ -146,7 +146,7 @@ def compare_results(baseline, current):
 
 def verify_variant(image, models, config, providers, baseline):
     config.write_text(configuration(models, providers), encoding="utf-8")
-    config.chmod(0o444)  # No secrets; readable by the final non-root account.
+    config.chmod(0o444)  # Public test configuration, readable with capabilities dropped.
     result = run_container(image, models, config)
     try:
         check(result.returncode == 0, "container OCR command failed")

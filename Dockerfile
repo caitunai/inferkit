@@ -61,15 +61,12 @@ ARG WITH_VIPS
 ARG TARGETARCH
 RUN test "$TARGETARCH" = amd64 \
     && apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl libstdc++6 libgcc-s1 locales passwd \
+    && apt-get install -y --no-install-recommends ca-certificates curl libstdc++6 libgcc-s1 locales \
     && if [ "$WITH_VIPS" = true ]; then apt-get install -y --no-install-recommends \
          libglib2.0-0t64 libexpat1 libjpeg62-turbo libpng16-16t64 libwebp7 \
          libwebpmux3 libwebpdemux2 libexif12 liblcms2-2 zlib1g; fi \
     && localedef -i en_US -f UTF-8 en_US.UTF-8 \
-    && groupadd --gid 10001 inferkit \
-    && useradd --uid 10001 --gid 10001 --home-dir /var/lib/inferkit --no-create-home --shell /usr/sbin/nologin inferkit \
-    && install -d -o inferkit -g inferkit /var/lib/inferkit \
-    && install -d /etc/inferkit /models/artwork_fp32 /models/ocr \
+    && install -d /var/lib/inferkit /etc/inferkit /models/artwork_fp32 /models/ocr \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=onnxruntime /opt/onnxruntime/lib/ /opt/onnxruntime/lib/
 COPY --from=onnxruntime /opt/onnxruntime/LICENSE /opt/onnxruntime/ThirdPartyNotices.txt /usr/share/doc/onnxruntime/
@@ -82,7 +79,6 @@ COPY --from=build /opt/inferkit-image/ /opt/inferkit-image/
 COPY deploy/licenses/png-LICENSE.txt deploy/licenses/libvips-LICENSE.txt /usr/share/doc/inferkit/
 ENV HOME=/var/lib/inferkit LANG=en_US.UTF-8 PORT=8080 LD_LIBRARY_PATH=/opt/onnxruntime/lib:/opt/inferkit-image/lib:/opt/openvino/lib
 WORKDIR /var/lib/inferkit
-USER 10001:10001
 EXPOSE 8080
 STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
@@ -90,7 +86,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
 ENTRYPOINT ["/usr/local/bin/inferkit"]
 CMD ["--config", "/etc/inferkit/app.toml", "image-filter", "serve"]
 
-# Exercise the actual runtime libraries as the final non-root user. The test
+# Exercise the actual runtime libraries as the image's default user. The test
 # executable stays in this intermediate stage; only its success marker is copied.
 FROM runtime-base AS runtime-check
 COPY --from=build --chmod=0555 /out/ /tmp/verify/bin/

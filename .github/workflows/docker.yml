@@ -99,7 +99,8 @@ jobs:
         run: |
           test "$(docker image inspect inferkit:ci --format '{{.Os}}/{{.Architecture}}')" = linux/amd64
           docker run --rm --platform linux/amd64 --entrypoint /bin/sh inferkit:ci -ec '
-            test "$(id -u)" = 10001
+            test "$(id -u)" = 0
+            test "$(id -g)" = 0
             . /etc/os-release
             test "$VERSION_ID" = 13
             test -s /usr/share/inferkit/runtime-verified

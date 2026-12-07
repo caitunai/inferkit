@@ -56,9 +56,21 @@ bash scripts/check-onnxruntime-api.sh /path/to/onnxruntime
 
 **命中映射后不回退网络**：文件缺失、权限不足、空文件、目录、越界链接等读取失败返回 `503` 和 `image_local_source_failed`；非法相对路径返回 `400`，超出大小限制返回 `413`。不会再尝试更短前缀或原 URL，也不会将本地路径放入 API 响应和请求错误日志。内容解码与模型推理保持原流程。
 
-容器账户为 UID/GID `10001:10001`；rootless Docker 会映射为宿主机的 subordinate UID。该账户必须能进入每层目录并读取文件；FUSE/OSS 挂载还需按驱动要求允许该宿主机映射用户访问，具体配置可能涉及 `allow_other` 和目录权限。先在宿主机完成挂载再启动容器。主 Compose 文件使用 `rslave` 接收宿主机挂载变化，但它依赖宿主机的共享挂载设置；重新挂载 OSS 后应重建容器，确保应用重新打开正确的根目录。挂载传播规则见 [Docker bind mounts](https://docs.docker.com/engine/storage/bind-mounts/#configure-bind-propagation)。暂未启用本地映射时仍需提供存在且可读的 `INFERKIT_IMAGE_DIRECTORY`，或在自己的 Compose 文件中移除 `/mnt/oss` 挂载。
+镜像默认使用容器 UID/GID `0:0`。rootless Docker 将其映射为启动 Docker 的宿主机账户。该账户必须能进入目录并读取图片；例如由 root 启动 ossfs2、由普通账户访问时，挂载需要允许该账户访问（`allow_other=true`）。先在宿主机完成挂载再启动容器。主 Compose 文件使用 `rslave` 接收宿主机挂载变化，但它依赖宿主机的共享挂载设置；重新挂载 OSS 后应重建容器，确保应用重新打开正确的根目录。挂载传播规则见 [Docker bind mounts](https://docs.docker.com/engine/storage/bind-mounts/#configure-bind-propagation)。暂未启用本地映射时仍需提供存在且可读的 `INFERKIT_IMAGE_DIRECTORY`，或在自己的 Compose 文件中移除 `/mnt/oss` 挂载。
 
 本功能减少的是命中映射时的 CDN HTTP 请求：每张图片改为一次受限的文件读取，不新增 Redis/MySQL 调用、文件内容缓存或后台 goroutine。读取前、各次读取和读取后检查取消信号，但内核中阻塞的 FUSE 文件操作不保证能被 Go context 中断；应在 OSS 挂载驱动配置重试/超时，并保留现有请求容量上限。实际延迟、内网流量和挂载故障行为应在目标部署环境验收，本机测试不能代表 OSS 挂载性能。
+
+### Rootless Podman / Quadlet
+
+以能读取 OSS 的宿主机账户（例如 `www`）运行 rootless Podman。在现有 `.container` 文件的 `[Container]` 段设置以下选项。挂载路径以部署机为准。
+
+```ini
+[Container]
+UserNS=host
+Volume=/mnt/netstore/caitun:/mnt/oss:ro
+```
+
+rootless Podman 的 `UserNS=host` 将容器 UID/GID `0:0` 映射到启动 Podman 的账户。移除之前覆盖镜像用户的 `User=`、`Group=` 和旧的 `UIDMap=`、`GIDMap=` 设置。普通 systemd 服务中的 `podman run` 对应使用 `--userns=host` 并移除 `--user` 覆盖。拉取新镜像后重新创建容器。未启用用户命名空间映射的 rootful 容器会以宿主机 UID 0 访问挂载。[Podman 用户映射说明](https://docs.podman.io/en/latest/markdown/podman-run.1.html#userns-mode)
 
 ## GitHub Actions 构建和发布
 
@@ -83,11 +95,11 @@ ghcr.io/example/inferkit:sha-<完整提交SHA>
 ghcr.io/example/inferkit:v1.0.0    # 推送对应 Git 标签时生成
 ```
 
-工作流先构建并载入镜像，再检查 Debian 13、amd64、非 root 身份、程序动态依赖和 CLI 可执行性，最后推送**同一份已检查的镜像**，不会在测试后重新构建另一份。
+工作流先构建并载入镜像，再检查 Debian 13、amd64、默认 UID/GID `0:0`、程序动态依赖和 CLI 可执行性，最后推送**同一份已检查的镜像**，不会在测试后重新构建另一份。
 
-构建过程在最终运行库环境中，以 UID 10001 检查 ONNX Runtime C API/张量生命周期、OCR CTC/SIMD 与关闭 AVX 后的回退，并验证 JPEG/PNG/WebP/AVIF 的 libvips 预处理、10 位 AVIF、缩小解码和透明补白。测试程序及其素材仅在中间构建层中，最终镜像只复制成功标记。
+构建过程在最终运行库环境中，以镜像默认用户检查 ONNX Runtime C API/张量生命周期、OCR CTC/SIMD 与关闭 AVX 后的回退，并验证 JPEG/PNG/WebP/AVIF 的 libvips 预处理、10 位 AVIF、缩小解码和透明补白。测试程序及其素材仅在中间构建层中，最终镜像只复制成功标记。
 
-发布前运行 `scripts/test-inference-image.py`，在构建和缓存导出结束后下载并校验官方 PP-OCRv6 small 权重，挂载到已经构建好的镜像中。模型在宿主机临时目录，不进入镜像、构建上下文或 BuildKit 缓存。容器以非 root、只读根文件系统、禁用网络、2 CPU/4GiB 的预算执行，临时文件放在 `/tmp`；完成或超时都会清理本次容器和临时模型。
+发布前运行 `scripts/test-inference-image.py`，在构建和缓存导出结束后下载并校验官方 PP-OCRv6 small 权重，挂载到已经构建好的镜像中。模型在宿主机临时目录，不进入镜像、构建上下文或 BuildKit 缓存。测试使用镜像默认用户、只读根文件系统、禁用网络、移除所有 capabilities、2 CPU/4GiB 的预算，临时文件放在 `/tmp`；完成或超时都会清理本次容器和临时模型。
 
 验收包含十二行合成文字的连续两次识别，以及四格式原有合成图片，必须满足：识别出文字、输入尺寸正确、两阶段实际使用 CPU、有限预热 3 轮、批量识别生效、重复输入复用缓冲区，以及 JPEG/WebP 使用 libvips 解码。缺少对应阶段日志或任何检查失败都会阻止发布。无 AVX 的机器允许 Go 标量回退；不以 SIMD 名称代替结果验收。
 
@@ -165,7 +177,7 @@ library="/opt/onnxruntime/lib/libonnxruntime.so.1"
 
 Compose 使用单个 `inferkit` service，执行一次 `serve`，在同一个进程中加载分类与 OCR 模型并共用 HTTP server。迁移现有 `app.toml` 时，需要显式启用 `image.ocr.enabled`，并保留现有 Redis/队列配置；从示例新建配置时，必须填写容器可达的 `redis.host` 及相应凭据。Redis 可继续使用现有服务器或其他容器。
 
-运行账户 UID/GID 为 **10001:10001**。确保它能读取配置及模型。没有启用用户命名空间映射的 rootful Docker，可让配置归属 `root:10001`、权限 `0640`，模型目录允许该账户读取和进入；rootless Docker 请按下节设置映射后的权限，不能直接套用宿主机 GID 10001。命名数据卷自动使用镜像中 `/var/lib/inferkit` 的服务账户权限。启用配置加密时，外部 keyring 也需单独只读挂载，并将配置中的路径改为容器内路径。
+镜像默认 UID/GID 为 **`0:0`**。使用 rootless Docker 时，确保启动 Docker 的宿主机账户可以读取配置及模型。命名数据卷挂载到 `/var/lib/inferkit`。从旧镜像升级时，检查已有数据卷及其中的文件对新映射身份是否可写。启用配置加密时，外部 keyring 也需单独只读挂载，并将配置中的路径改为容器内路径。
 
 在部署目录执行，替换为实际的小写仓库名称：
 
@@ -191,35 +203,12 @@ docker compose logs --tail=100 inferkit
 
 ## Rootless Docker 的模型读取权限
 
-出现 `open /models/artwork_fp32/deployment.json: permission denied`，表示模型文件或路径中的目录权限阻止了读取，尚未进入模型校验和推理。镜像使用的容器 UID 10001 在 rootless Docker 下通常映射为宿主机 subordinate UID；宿主机当前用户拥有的文件，在容器内通常显示为 UID 0 所有。[Docker UID/GID 映射说明](https://docs.docker.com/engine/security/rootless/uid-gid-mapping/)
-
-保留镜像用户，向其实际映射的宿主机 UID 授予模型只读权限即可。以下命令在部署目录、使用启动 rootless Docker 的同一个宿主机用户执行；需要宿主机安装 `acl`（Debian 可用 `sudo apt-get install acl`），且该用户拥有相应文件。配置路径及模型路径必须与 Compose 使用的环境变量一致；若写在 `.env` 中，请先将对应变量导入当前 shell。
-
-先查看运行身份和内核映射。该命令覆盖入口为 shell，不启动应用，也不需要读取模型：
+出现 `open /models/artwork_fp32/deployment.json: permission denied` 时，在部署目录用启动 rootless Docker 的账户检查容器身份和内核映射。容器 UID 0 默认对应该宿主机账户。若部署配置覆盖了镜像用户，应按实际映射核对文件读取和目录进入权限。[Docker UID/GID 映射说明](https://docs.docker.com/engine/security/rootless/uid-gid-mapping/)
 
 ```bash
 docker compose run --rm --no-deps --entrypoint sh inferkit \
-  -c 'id; cat /proc/self/uid_map'
+  -c 'id; cat /proc/self/uid_map /proc/self/gid_map'
 ```
-
-每一行分别为容器 UID 起点、外部 UID 起点和范围长度。标准 rootless Docker 的外部 UID 对应宿主机 UID；存在额外嵌套用户命名空间时，需由管理员继续转换到宿主机映射后再设置 ACL。
-
-```bash
-# 根据实际映射查出容器 UID 10001 对应的宿主机 UID，不硬编码 subuid 起点。
-uid_map=$(docker compose run --rm --no-deps --entrypoint cat inferkit /proc/self/uid_map) || exit 1
-mapped_uid=$(printf '%s\n' "$uid_map" | awk -v target=10001 \
-  '$1 <= target && target - $1 < $3 { print $2 + target - $1; found=1; exit } END { if (!found) exit 1 }') || exit 1
-test -n "$mapped_uid" || { echo "无法确定模型读取账户的宿主机 UID" >&2; exit 1; }
-
-config_file="${INFERKIT_CONFIG:-./app.toml}"
-model_dir="${INFERKIT_MODEL:-./artwork_fp32}"
-ocr_dir="${INFERKIT_OCR_MODEL:-./pp-ocrv6-medium}"
-setfacl -m "u:${mapped_uid}:r" "$config_file"
-find "$model_dir" "$ocr_dir" -type d -exec setfacl -m "u:${mapped_uid}:rx" {} +
-find "$model_dir" "$ocr_dir" -type f -exec setfacl -m "u:${mapped_uid}:r" {} +
-```
-
-ACL 为模型目录提供读取和进入权限，为文件提供读取权限，保留文件所有者及只读挂载。替换模型后需为新增文件重新设置 ACL；如果模型使用符号链接，应对其真实目标设置权限，并保证目标位于已挂载的模型目录中。配置加密 keyring 等额外挂载也需要相同的读取权限。
 
 启动前从实际容器身份验证配置、两套模型及数据卷，再重建服务：
 
@@ -236,7 +225,7 @@ docker compose up -d --force-recreate inferkit
 docker compose logs --tail=100 inferkit
 ```
 
-若文件权限测试仍失败，检查模型目录各级的 ACL、文件系统是否支持 ACL，以及服务器的 SELinux/AppArmor 拒绝记录。ACL 命令失败时应先处理失败原因，再启动服务。
+若文件权限测试仍失败，检查模型目录各级的访问权限、ACL 以及服务器的 SELinux/AppArmor 拒绝记录。
 
 ## 验收和命令行
 
@@ -367,7 +356,7 @@ docker compose logs --tail=100 inferkit
 
 启动日志应包含 `precision=fp32` 的 OpenVINO 会话配置、实际阶段 provider 和预热完成。缺少插件、设备不支持或算子不能分配给 OpenVINO 时启动失败；可将任一阶段改回 `cpu` 对比或回滚。macOS 开发配置继续使用 `cpu` 或原有 `auto/coreml`，不需要安装 Linux 插件。
 
-`scripts/prepare-openvino-linux.py` 下载官方 `onnxruntime-ep-openvino` 1.8.1 Linux amd64 wheel 并核对固定 SHA256，仅提取 CPU 所需 ELF 和随包声明，不在最终镜像中安装 Python。它不复制 GPU/NPU/AUTO 插件，也不覆盖系统库。`--archive` 可使用同一份校验过的 wheel 离线准备运行库。Docker 构建会用最终非 root 用户检查每个 OpenVINO 动态库的 `ldd` 依赖，插件只在显式选择时加载。[官方插件说明](https://github.com/onnxruntime/onnxruntime-ep-openvino/blob/main/docs/QuickStart.md)
+`scripts/prepare-openvino-linux.py` 下载官方 `onnxruntime-ep-openvino` 1.8.1 Linux amd64 wheel 并核对固定 SHA256，仅提取 CPU 所需 ELF 和随包声明，不在最终镜像中安装 Python。它不复制 GPU/NPU/AUTO 插件，也不覆盖系统库。`--archive` 可使用同一份校验过的 wheel 离线准备运行库。Docker 构建会用镜像默认用户检查每个 OpenVINO 动态库的 `ldd` 依赖，插件只在显式选择时加载。[官方插件说明](https://github.com/onnxruntime/onnxruntime-ep-openvino/blob/main/docs/QuickStart.md)
 
 ## 人工标注统计升级
 

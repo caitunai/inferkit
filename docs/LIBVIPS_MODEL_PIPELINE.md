@@ -103,7 +103,7 @@ docker buildx build --pull --platform linux/amd64 --load -t inferkit:debian13 .
 python3 scripts/test-inference-image.py inferkit:debian13
 ```
 
-Docker 默认 `WITH_VIPS=true`，从固定源码构建上述原生库，安装 Debian libjpeg62-turbo 运行依赖，最后将 `/opt/inferkit-image` 和 ONNX Runtime 库复制到运行镜像。`LD_LIBRARY_PATH` 已配置，版本记录和许可证随原生前缀交付。构建中的非 root 运行阶段会验收四格式、AVIF 高位深、缩小解码与 OCR 内核，发布前再用外部挂载的 small 模型进行真实识别。详见 [Docker 部署](DOCKER_DEPLOYMENT.md)。
+Docker 默认 `WITH_VIPS=true`，从固定源码构建上述原生库，安装 Debian libjpeg62-turbo 运行依赖，最后将 `/opt/inferkit-image` 和 ONNX Runtime 库复制到运行镜像。`LD_LIBRARY_PATH` 已配置，版本记录和许可证随原生前缀交付。构建中的运行验证阶段会验收四格式、AVIF 高位深、缩小解码与 OCR 内核，发布前再用外部挂载的 small 模型进行真实识别。详见 [Docker 部署](DOCKER_DEPLOYMENT.md)。
 
 需要离线准备原生库时，仍可在 Debian 13 x86_64 的构建环境中复用共享脚本，提供上述四个固定源码归档，摘要校验保持启用：
 
