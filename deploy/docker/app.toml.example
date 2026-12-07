@@ -1,5 +1,5 @@
-# Copy to app.toml and fill in your existing secrets before deployment.
-port="8080"
+# Copy to .app.toml and fill in your existing secrets before deployment.
+port="9098"
 mode="release"
 url="https://your-domain.example"
 key=""
@@ -62,7 +62,7 @@ password=""
 [image.ocr]
 # The unified compose.yaml starts both image-filter and OCR in one process.
 enabled=true
-modelSize="medium" # Or small; mount the matching prepared directory at /models/ocr.
+modelSize="small" # Or medium; mount the matching prepared directory at /models/ocr.
 # On Intel AVX2 servers, set either/both stage providers below to "openvino".
 # The Debian 13 image includes a CPU-only plugin; OpenVINO always uses FP32.
 provider="cpu"

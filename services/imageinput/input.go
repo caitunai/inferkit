@@ -11,6 +11,8 @@ import (
 
 	"github.com/go-resty/resty/v2"
 	"github.com/rs/zerolog/log"
+
+	"github.com/caitun/inferkit/services/imagetiming"
 )
 
 // Source uses Reader when present. URL then describes that file and is never fetched.
@@ -65,11 +67,13 @@ func Read(ctx context.Context, client *resty.Client, src Source, maxBytes int64)
 		}
 	}
 	if src.Reader != nil {
+		imagetiming.RecordSourceBackend(ctx, imagetiming.SourceReader)
 		return ReadLimited(src.Reader, maxBytes, ErrInput)
 	}
 	if src.URL == "" {
 		return nil, ErrInput
 	}
+	imagetiming.RecordSourceBackend(ctx, imagetiming.SourceHTTP)
 	response, err := client.R().SetContext(ctx).SetDoNotParseResponse(true).Get(src.URL)
 	if err != nil {
 		return nil, classifyDownloadError(err)

@@ -11,6 +11,8 @@ import (
 	"sync"
 
 	"github.com/go-resty/resty/v2"
+
+	"github.com/caitun/inferkit/services/imagetiming"
 )
 
 // LocalStore holds immutable mappings and directory handles until its owner stops ingress.
@@ -86,6 +88,7 @@ func (s *LocalStore) Read(ctx context.Context, client *resty.Client, src Source,
 	if mapping == nil {
 		return Read(ctx, client, src, maxBytes)
 	}
+	imagetiming.RecordSourceBackend(ctx, imagetiming.SourceLocal)
 	name := strings.TrimPrefix(u.Path, mapping.prefix.Path)
 	if !validLocalName(name) {
 		return nil, ErrURL

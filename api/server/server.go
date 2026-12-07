@@ -121,7 +121,7 @@ func (s *Server) newRouter() *gin.Engine {
 		tmp := tml.Logger()
 		c.Request = c.Request.WithContext(tmp.WithContext(c.Request.Context()))
 		return tmp.With().Str("namespace", "ginRequest").Logger()
-	})))
+	}), logger.WithSkipper(skipHealthLog)))
 	r.Use(gin.Recovery())
 	r.Use(cors.New(cors.Config{
 		AllowOrigins:     configuredOrigins(),
@@ -138,6 +138,7 @@ func (s *Server) newRouter() *gin.Engine {
 		},
 		MaxAge: 12 * time.Hour,
 	}))
+	r.GET(healthPath, s.health)
 	route.InitRoute(base.NewRouter(r), s.ImageFilter, s.ImageRecords, s.CollectImageResults, s.OCR, s.Pulse, s.ImageReclassification)
 	r.HTMLRender = base.NewRender()
 	return r

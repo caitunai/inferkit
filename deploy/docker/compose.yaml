@@ -1,42 +1,52 @@
+# fastnet is an existing Appnet Pod. appctl publishes the host port via DNAT.
+x-appctl-pod: fastnet
+
 services:
   inferkit:
-    image: ${INFERKIT_IMAGE:?Set INFERKIT_IMAGE to the container image name}
+    image: "${INFERKIT_IMAGE:?Set INFERKIT_IMAGE in compose.env to the published image}"
     platform: linux/amd64
-    # Default image UID/GID 0 map to the account running rootless Docker.
+    pull_policy: never
+    working_dir: /app
     # One process loads both models and exposes both APIs on the same port.
-    command: ["--config", "/etc/inferkit/app.toml", "serve"]
+    command: ["--config", "/app/.app.toml", "serve"]
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${INFERKIT_PORT:-8081}:8080"
+      - "${INFERKIT_PORT:-9098}:9098"
     environment:
-      PORT: "8080"
+      PORT: "9098"
     volumes:
+      # The image user needs read access to the inputs under fastnet's UID/GID mapping.
       - type: bind
-        source: ${INFERKIT_CONFIG:-./app.toml}
-        target: /etc/inferkit/app.toml
+        source: "${INFERKIT_CONFIG:-/var/www/inferkit/.app.toml}"
+        target: /app/.app.toml
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: ${INFERKIT_MODEL:-./artwork_fp32}
+        source: "${INFERKIT_MODEL:-/var/www/inferkit/artwork_fp32}"
         target: /models/artwork_fp32
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: ${INFERKIT_OCR_MODEL:-./pp-ocrv6-medium}
+        source: "${INFERKIT_OCR_MODEL:-/var/www/inferkit/pp-ocrv6-small}"
         target: /models/ocr
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: ${INFERKIT_IMAGE_DIRECTORY:?Set INFERKIT_IMAGE_DIRECTORY to the host OSS mount}
+        source: "${INFERKIT_IMAGE_DIRECTORY:?Set INFERKIT_IMAGE_DIRECTORY to the host OSS mount}"
         target: /mnt/oss
         read_only: true
         bind:
           create_host_path: false
           propagation: rslave
-      - inferkit-data:/var/lib/inferkit
+      # Copy any existing inferkit-data volume contents here before switching runtimes.
+      - type: bind
+        source: "${INFERKIT_DATA:-/var/www/inferkit/data}"
+        target: /var/lib/inferkit
+        bind:
+          create_host_path: false
     read_only: true
     tmpfs:
       - /tmp:size=128m,mode=1777
@@ -44,11 +54,8 @@ services:
     security_opt: [no-new-privileges:true]
     stop_grace_period: 45s
     healthcheck:
-      test: ["CMD", "/usr/local/bin/inferkit-healthcheck", "/api/image/filter", "/api/image/ocr"]
+      test: ["CMD", "/usr/local/bin/inferkit-healthcheck", "filter", "ocr"]
       interval: 30s
       timeout: 8s
       start_period: 90s
       retries: 3
-
-volumes:
-  inferkit-data:

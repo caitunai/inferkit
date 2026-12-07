@@ -13,6 +13,16 @@ import (
 // Stage identifies a fixed pipeline step, never a user-supplied label.
 type Stage uint8
 
+// SourceBackend identifies the selected image reader.
+type SourceBackend string
+
+// Source backends correspond to the three image input paths.
+const (
+	SourceLocal  SourceBackend = "local"
+	SourceHTTP   SourceBackend = "http"
+	SourceReader SourceBackend = "reader"
+)
+
 // Preprocess contains native or Go image preparation and Tensor. NativePipeline
 // contains NativeHeader, NativePrepare, NativeEval and NativeCleanup.
 const (
@@ -70,6 +80,7 @@ type Trace struct {
 	ocr           *ocrMetrics
 	started       time.Time
 	source        string
+	sourceBackend SourceBackend
 	cache         string
 	persistence   string
 	failed        string
@@ -150,6 +161,15 @@ func (t *Trace) Input(kind string, size int) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.source, t.bytes = kind, size
+}
+
+// RecordSourceBackend records the read path, including reads that later fail.
+func RecordSourceBackend(ctx context.Context, backend SourceBackend) {
+	if trace := From(ctx); trace != nil {
+		trace.mu.Lock()
+		defer trace.mu.Unlock()
+		trace.sourceBackend = backend
+	}
 }
 
 // Image records orientation-corrected decoded dimensions.
@@ -271,6 +291,7 @@ func (t *Trace) Finish(ctx context.Context, success bool, status int) {
 func (t *Trace) summary(event *zerolog.Event, success bool, status int, elapsed time.Duration) {
 	event.Bool("success", success).Int("status", status).
 		Float64("total_ms", milliseconds(elapsed)).Str("source_type", t.source).Str("failed_stage", t.failed).
+		Str("source_backend", string(t.sourceBackend)).
 		Int("image_bytes", t.bytes).Int("image_width", t.width).Int("image_height", t.height).
 		Str("decode_backend", t.decoder).Str("pixel_type", t.pixels).Str("image_format", t.format).
 		Str("tensor_backend", t.tensorBackend)
