@@ -3,6 +3,7 @@ package vips
 
 import (
 	"errors"
+	"image"
 	"time"
 )
 
@@ -50,6 +51,7 @@ type Pixels struct {
 	Data        []byte
 	Header      Header
 	Diagnostics Diagnostics
+	ContentSize image.Point // Centered RGB image dimensions before padding.
 }
 
 // Close releases native pixels once. Pixels has one caller and is not shared.

@@ -63,6 +63,7 @@ const (
 	RecognitionPreprocess
 	RecognitionInference
 	CTC
+	PerceptualHash
 	stageCount
 )
 
@@ -70,6 +71,7 @@ var stageNames = [stageCount]string{
 	"admission", "http_parse", "source_read", "hash", "cache_lookup", "cache_wait", "slot_wait",
 	"decode", "preprocess", "native_pipeline", "native_header", "native_prepare", "native_eval", "native_cleanup", "convert", "resize", "premultiply", "resize_horizontal", "resize_vertical", "unpremultiply", "tensor", "inference", "result", "cache_store", "persist", "http_response", "http_cleanup",
 	"opaque", "detection_wait", "detection_preprocess", "detection_inference", "detection_postprocess", "recognition_wall", "recognition_wait_sum", "recognition_preprocess_sum", "recognition_inference_sum", "ctc_sum",
+	"perceptual_hash",
 }
 
 type contextKey struct{}

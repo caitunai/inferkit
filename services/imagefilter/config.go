@@ -14,9 +14,10 @@ const (
 	backendGo         = "go"
 	coreMLProvider    = "coreml"
 	imageSize         = 320
+	imagePlaneSize    = imageSize * imageSize
 	channels          = 3
 	pixelMax          = 255
-	inputLength       = channels * imageSize * imageSize
+	inputLength       = channels * imagePlaneSize
 	defaultWarmupRuns = 3
 	maximumWarmupRuns = 10
 )

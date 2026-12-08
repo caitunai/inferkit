@@ -58,7 +58,7 @@ func assertGoPreparation(t *testing.T, format string) {
 	ctx, trace := imagetiming.New(output.WithContext(t.Context()))
 	s := &Service{config: Config{MaxPixels: 48 * 32}, engine: &engine{slots: make(chan *tensorSlot)}}
 	tensor := make([]float32, inputLength)
-	if err := s.WithBackend(Go).prepare(ctx, formatFixture(t, "sample."+format), tensor); err != nil {
+	if _, err := s.WithBackend(Go).prepare(ctx, formatFixture(t, "sample."+format), tensor); err != nil {
 		t.Fatal(err)
 	}
 	for _, value := range tensor {
@@ -84,10 +84,10 @@ func TestGoPreparationCancellationAndTensorBounds(t *testing.T) {
 	data := formatFixture(t, "sample.jpeg")
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := preprocessWithBudget(ctx, data, 48*32, make([]float32, inputLength), nil); !errors.Is(err, context.Canceled) {
+	if _, err := preprocessWithBudget(ctx, data, 48*32, make([]float32, inputLength), nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation lost: %v", err)
 	}
-	if err := preprocessWithBudget(t.Context(), data, 48*32, nil, nil); !errors.Is(err, ErrPreprocess) {
+	if _, err := preprocessWithBudget(t.Context(), data, 48*32, nil, nil); !errors.Is(err, ErrPreprocess) {
 		t.Fatalf("invalid destination accepted: %v", err)
 	}
 }

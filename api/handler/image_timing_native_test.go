@@ -3,6 +3,9 @@ package handler
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -43,8 +46,9 @@ func assertImageTimingBackend(t *testing.T, backend string) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("HTTP pipeline failed: %d %s", response.Code, response.Body)
 	}
+	assertImageHashResponse(t, response.Body.Bytes())
 	fields := imageLogFields(t, &buffer, "image filter timing")
-	assertImageDuration(t, fields, "http_parse_ms", "source_read_ms", "hash_ms", "cache_lookup_ms", "slot_wait_ms", "preprocess_ms", "tensor_ms", "inference_ms", "result_ms", "cache_store_ms", "persist_ms", "http_response_ms", "total_ms")
+	assertImageDuration(t, fields, "http_parse_ms", "source_read_ms", "hash_ms", "cache_lookup_ms", "slot_wait_ms", "preprocess_ms", "tensor_ms", "perceptual_hash_ms", "inference_ms", "result_ms", "cache_store_ms", "persist_ms", "http_response_ms", "total_ms")
 	if backend == nativePreprocessBackend {
 		assertNativeImageTiming(t, fields)
 	} else {
@@ -58,6 +62,29 @@ func assertImageTimingBackend(t *testing.T, backend string) {
 		t.Fatal("signed image URL leaked into timing logs")
 	}
 	t.Log(buffer.String())
+}
+
+func assertImageHashResponse(t *testing.T, body []byte) {
+	t.Helper()
+	var response struct {
+		Data struct {
+			Result struct {
+				PHash string         `json:"phash"`
+				AHash jsontext.Value `json:"ahash"`
+				DHash jsontext.Value `json:"dhash"`
+			} `json:"result"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &response); err != nil {
+		t.Fatal(err)
+	}
+	result := response.Data.Result
+	if decoded, err := hex.DecodeString(result.PHash); err != nil || len(decoded) != 8 {
+		t.Fatalf("invalid 64-bit pHash in response: %q", result.PHash)
+	}
+	if result.AHash != nil || result.DHash != nil {
+		t.Fatal("response included aHash or dHash")
+	}
 }
 
 func assertGoImageTiming(t *testing.T, fields map[string]any) {

@@ -72,6 +72,7 @@
             <div class="confidence" x-show="result"><strong x-text="result ? percent(result.confidence) : ''"></strong><span>置信度</span></div>
             <p x-show="!result" x-text="active?.error"></p>
           </div>
+          <p class="small muted" x-show="result?.phash">pHash <code x-text="result?.phash"></code></p>
           <div class="probability-section" x-show="result"><h3>各类别概率</h3><template x-for="item in probabilities" :key="item.label"><div class="probability-item"><div><span x-text="labelTitle(item.label)"></span><span class="probability-value" x-text="percent(item.value)"></span></div><div class="probability-track"><span :class="item.selected && 'winning'" :style="{ width: percent(item.value) }"></span></div></div></template></div>
           <p class="result-note" x-show="result">置信度表示模型对当前分类的判断程度，可结合业务要求复核。</p>
         </div>

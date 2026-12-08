@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"image"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -87,7 +88,7 @@ func (b Backend) logPreprocessor(event *zerolog.Event) {
 		Str("jpeg_library", imagepipeline.JPEGLibrary()).Str("resize_backend", string(Libvips)).Str("image_decoder", string(Libvips))
 }
 
-func (d Detector) prepare(ctx context.Context, data []byte, dst []float32) error {
+func (d Detector) prepare(ctx context.Context, data []byte, dst []float32) (image.Point, error) {
 	s := d.service
 	if d.backend == Go {
 		return preprocessWithBudget(ctx, data, s.config.MaxPixels, dst, s.engine.reservePreparation)

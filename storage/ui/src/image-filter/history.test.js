@@ -41,6 +41,15 @@ test("malformed prediction payloads never become successful history records", ()
   for (const invalid of [{ ...result, class_id: 0 }, { ...result, probabilities: [NaN, 1] }, { ...result, probabilities: [0.8, 0.8] }]) assert.throws(() => readResult(invalid));
 });
 
+test("pHash survives refresh and history drops other visual hashes", () => {
+  const session = storage();
+  const withPHash = { ...result, phash: "006d9a3e7c16a815" };
+  const previous = { ...withPHash, ahash: "0000000000000000", dhash: "ffffffffffffffff" };
+  assert.equal(saveHistory(session, [{ ...entry(), result: previous }, entry("legacy")]), true);
+  assert.deepEqual(loadHistory(session).map((value) => value.result), [withPHash, result]);
+  assert.throws(() => readResult({ ...withPHash, phash: 0 }));
+});
+
 test("ten-class results retain noncontiguous business IDs through history storage", () => {
   const labels = ["00_invalid", "01_valid", "03_childish", "04_paper", "05_other_app", "06_professional", "07_stolen", "08_screenshot", "09_sensitive", "10_photo"];
   const mapping = labels.map((label, index) => ({ index, class: label, label_id: index < 2 ? index : index + 1, name: labelTitle(label) }));

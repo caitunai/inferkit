@@ -128,7 +128,7 @@ func (d Detector) compareSample(ctx context.Context, slot *tensorSlot, input []b
 	if err != nil {
 		return Validation{}, err
 	}
-	if err = d.prepare(ctx, data, tensor); err != nil {
+	if _, err = d.prepare(ctx, data, tensor); err != nil {
 		return Validation{}, err
 	}
 	maxError := tensorDifference(tensor, input)

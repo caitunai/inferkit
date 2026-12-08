@@ -79,13 +79,13 @@ Go 的 `lanczos()` 本身已经使用半径 3 的 `sinc(x) * sinc(x/3)`，名称
 
 同一进程可交替或并发调用两个后端，不需要重启。缓存及同图合并使用带后端命名空间的键，Go 与 libvips 的同一张图分别推理和缓存；缓存总容量仍由同一个 `cacheEntries` 约束。`bypassCache=true` 同时关闭两条路径的结果缓存和同图合并，以便重复提交同一张图测量。响应中的 `sha256` 始终是原始图片摘要，不带后端前缀。
 
-URL 结果采集维持现有表结构：libvips 记录继续使用原模型摘要作为身份；Go 比较记录使用 `SHA256(model_sha256 + NUL + preprocess_profile)` 作为独立身份，随每次推理结果传递给存储层，存入原有 `model_sha256` 列。这个内部身份不进入公开 JSON 响应。两条启动日志中的 `prediction_sha256` 可对应此列，`model_sha256` 始终记录实际 ONNX 文件摘要。这样同一 URL、图片和模型的两条路径不会被唯一索引合并，已有 libvips 记录与人工标注也不会被覆盖。
+URL 结果采集继续使用原有唯一索引。libvips 记录使用原模型摘要作为身份，Go 比较记录使用 `SHA256(model_sha256 + NUL + preprocess_profile)` 作为独立身份，随每次推理结果传递给存储层，存入 `model_sha256` 列。两条启动日志中的 `prediction_sha256` 可对应此列，`model_sha256` 始终记录实际 ONNX 文件摘要。公开 JSON 响应包含感知哈希，比较时应使用相同的预处理后端。
 
 ## 日志及测量
 
 启动时分别记录两个已启用后端的资源计划，它们描述的是同一个共享预算，不是分别创建一套处理位。启动日志和请求日志均输出 `preprocess_backend`、`preprocess_profile`、`tensor_backend`。启动时另输出 `model_preprocess_profile`、`preprocess_matches_model`；Go 比较路径的 profile 为 `go_pillow_lanczos_rgb_320_v1`，`preprocess_matches_model=false`。
 
-`preprocess_ms` 在两条路径中都包含从解码到张量转换的整个图像处理阶段。libvips 细分为 `native_*_ms`；Go 细分为 `decode_ms`、`convert_ms`、`resize_ms`、`resize_horizontal_ms`、`resize_vertical_ms`、`tensor_ms`。子阶段属于父项，不应再次累加到父项。Go 的缩放工作线程仍借用自动预算中的空闲处理位，并在结束或失败后归还；缓存命中不会伪造解码、缩放和推理耗时。
+`preprocess_ms` 在两条路径中都包含从解码到张量转换的整个图像处理阶段。libvips 细分为 `native_*_ms`，Go 细分为 `decode_ms`、`convert_ms`、`resize_ms`、`resize_horizontal_ms`、`resize_vertical_ms`、`tensor_ms`。子阶段属于父项。`perceptual_hash_ms` 单独记录从张量有效区域提取像素及计算 pHash 的耗时。缓存命中直接返回 pHash 和分类结果。
 
 同图、同模型、同推理执行器的基准提供单调用者和 8 调用者的 P50/P95/P99、吞吐及 Go 分配。以下命令测量内存输入到结果返回，不包含 HTTP 传输、URL 下载及持久化：
 

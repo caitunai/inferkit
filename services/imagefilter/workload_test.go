@@ -19,7 +19,7 @@ func TestLegacyUserImagesPreserveScalarTensor(t *testing.T) {
 		t.Run(format, func(t *testing.T) {
 			want := userScalarTensor(t, data)
 			got := make([]float32, inputLength)
-			if err := preprocessWithBudget(t.Context(), data, 20_000_000, got, nil); err != nil {
+			if _, err := preprocessWithBudget(t.Context(), data, 20_000_000, got, nil); err != nil {
 				t.Fatal(err)
 			}
 			if !slices.Equal(want, got) {

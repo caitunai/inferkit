@@ -11,27 +11,28 @@ import (
 )
 
 func preprocess(ctx context.Context, data []byte, maxPixels int64, dst []float32) error {
-	return preprocessNative(ctx, data, maxPixels, dst)
+	_, err := preprocessNative(ctx, data, maxPixels, dst)
+	return err
 }
 
-func preprocessWithBudget(ctx context.Context, data []byte, maxPixels int64, dst []float32, reserve func() preparationLease) (returnErr error) {
+func preprocessWithBudget(ctx context.Context, data []byte, maxPixels int64, dst []float32, reserve func() preparationLease) (size image.Point, returnErr error) {
 	if len(dst) != inputLength {
-		return ErrPreprocess
+		return image.Point{}, ErrPreprocess
 	}
 	finished := imagetiming.Measure(ctx, imagetiming.Preprocess)
 	defer func() { finished(returnErr) }()
 	if err := ctx.Err(); err != nil {
-		return errors.Join(ErrPreprocess, err)
+		return image.Point{}, errors.Join(ErrPreprocess, err)
 	}
 	done := imagetiming.Measure(ctx, imagetiming.Decode)
 	img, err := decodeImage(ctx, data, maxPixels)
 	if err != nil {
 		done(err)
-		return err
+		return image.Point{}, err
 	}
 	if err = ctx.Err(); err != nil {
 		done(err)
-		return errors.Join(ErrInput, err)
+		return image.Point{}, errors.Join(ErrInput, err)
 	}
 	done(nil)
 	b := img.Bounds()
@@ -41,7 +42,7 @@ func preprocessWithBudget(ctx context.Context, data []byte, maxPixels int64, dst
 	scale := min(float64(imageSize)/float64(b.Dx()), float64(imageSize)/float64(b.Dy()))
 	w := max(1, min(imageSize, int(math.RoundToEven(float64(b.Dx())*scale))))
 	h := max(1, min(imageSize, int(math.RoundToEven(float64(b.Dy())*scale))))
-	return prepareTensor(ctx, img, w, h, dst, reserve)
+	return image.Pt(w, h), prepareTensor(ctx, img, w, h, dst, reserve)
 }
 
 func prepareTensor(ctx context.Context, img image.Image, w, h int, dst []float32, reserve func() preparationLease) error {

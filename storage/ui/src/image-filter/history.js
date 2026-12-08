@@ -58,11 +58,17 @@ export function readResult(value) {
     || !/^[a-f0-9]{64}$/.test(value.sha256)) {
     throw new Error("服务返回的检测结果不完整，请重试。");
   }
-  return {
+  const result = {
     label: value.label, labels: [...value.labels], probabilities: [...value.probabilities],
     class_id: value.class_id, confidence: value.confidence, sha256: value.sha256,
     ...classMetadata(value),
   };
+  const { phash } = value;
+  if (phash !== undefined) {
+    if (typeof phash !== "string" || phash.length !== 16 || !/^[0-9a-f]{16}$/.test(phash)) throw new Error("pHash 格式无效");
+    result.phash = phash;
+  }
+  return result;
 }
 
 export function normalizeEntry(value) {

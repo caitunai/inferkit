@@ -12,6 +12,7 @@ import "C"
 import (
 	"context"
 	"errors"
+	"image"
 	"sync"
 	"time"
 	"unsafe"
@@ -59,6 +60,7 @@ func Normalize(ctx context.Context, data []byte, maxPixels int64, size int) (*Pi
 	pixels := &Pixels{
 		Header:      Header{Format: C.GoString(&result.format[0]), Width: int(result.width), Height: int(result.height)},
 		Diagnostics: nativeDiagnostics(result.diagnostics),
+		ContentSize: image.Pt(int(result.thumb_width), int(result.thumb_height)),
 		Data:        unsafe.Slice((*byte)(memory), int(result.length)),
 		release:     func() { C.pipeline_free(memory) },
 	}

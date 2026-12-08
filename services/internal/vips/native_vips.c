@@ -311,6 +311,8 @@ PipelineResult pipeline_normalize(const void *data, size_t length, uint64_t limi
     if (!small) goto done;
     canvas = canvas_graph(small, size);
     if (!canvas) goto done;
+    out->thumb_width = small->Xsize;
+    out->thumb_height = small->Ysize;
     vips_image_set_progress(canvas, TRUE);
     g_signal_connect(canvas, "eval", G_CALLBACK(progress), control);
     finish_stage(diagnostics, stage, &started);

@@ -13,7 +13,7 @@ typedef struct {
 typedef struct {
     void *pixels;
     size_t length;
-    int width, height, status;
+    int width, height, thumb_width, thumb_height, status;
     char format[8];
     char reason[256];
     PipelineDiagnostics diagnostics;

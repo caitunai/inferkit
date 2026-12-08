@@ -3,20 +3,21 @@ package imagefilter
 import (
 	"context"
 	"errors"
+	"image"
 
 	"github.com/caitun/inferkit/services/imagepipeline"
 	"github.com/caitun/inferkit/services/imagetiming"
 )
 
-func preprocessNative(ctx context.Context, data []byte, maxPixels int64, dst []float32) (returnErr error) {
+func preprocessNative(ctx context.Context, data []byte, maxPixels int64, dst []float32) (size image.Point, returnErr error) {
 	if len(dst) != inputLength {
-		return ErrPreprocess
+		return image.Point{}, ErrPreprocess
 	}
 	done := imagetiming.Measure(ctx, imagetiming.Preprocess)
 	defer func() { done(returnErr) }()
 	pixels, err := normalizedPixels(ctx, data, maxPixels)
 	if err != nil {
-		return err
+		return image.Point{}, err
 	}
 	defer pixels.Close()
 	if trace := imagetiming.From(ctx); trace != nil {
@@ -30,7 +31,7 @@ func preprocessNative(ctx context.Context, data []byte, maxPixels int64, dst []f
 	doneTensor := imagetiming.Measure(ctx, imagetiming.Tensor)
 	writeRGBTensor(pixels.Data, dst)
 	doneTensor(nil)
-	return nil
+	return pixels.ContentSize, nil
 }
 
 func recordNativeDiagnostics(trace *imagetiming.Trace, stats imagepipeline.Diagnostics) {

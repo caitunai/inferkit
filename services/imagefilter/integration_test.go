@@ -75,8 +75,12 @@ func assertImageSourceParity(t *testing.T, s *Service, data []byte, url string) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fromFile.SHA256 != fromURL.SHA256 || fromFile.Label != fromURL.Label || fromFile.Confidence != fromURL.Confidence {
+	if fromFile.SHA256 != fromURL.SHA256 || fromFile.PHash != fromURL.PHash ||
+		fromFile.Label != fromURL.Label || fromFile.Confidence != fromURL.Confidence {
 		t.Fatalf("file/URL result differs: %+v %+v", fromFile, fromURL)
+	}
+	if decoded, decodeErr := hex.DecodeString(fromFile.PHash); decodeErr != nil || len(decoded) != 8 {
+		t.Fatalf("missing or malformed 64-bit pHash: %q", fromFile.PHash)
 	}
 }
 

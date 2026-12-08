@@ -66,8 +66,9 @@ func assertNativeFormat(t *testing.T, format string) {
 	}
 	defer pixels.Close()
 	assertNativeDiagnostics(t, pixels.Diagnostics)
-	if pixels.Header.Format != format || pixels.Header.Width != 48 || pixels.Header.Height != 32 || len(pixels.Data) != 320*320*3 {
-		t.Fatalf("invalid metadata: %+v", pixels.Header)
+	if pixels.Header.Format != format || pixels.Header.Width != 48 || pixels.Header.Height != 32 ||
+		pixels.ContentSize != image.Pt(320, 213) || len(pixels.Data) != 320*320*3 {
+		t.Fatalf("invalid metadata: %+v, thumbnail %v", pixels.Header, pixels.ContentSize)
 	}
 	if _, err = Normalize(t.Context(), data, 1, 320); !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("pixel bound: %v", err)

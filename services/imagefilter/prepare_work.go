@@ -9,8 +9,6 @@ import (
 	"github.com/caitun/inferkit/xutil"
 )
 
-const minimumParallelPixels = imageSize * imageSize
-
 // A preparation lease borrows only idle caller slots, never allocates tensors,
 // and returns every slot after all row workers have stopped.
 type preparationLease struct {
@@ -39,7 +37,7 @@ func (l preparationLease) release() {
 
 func resizeWithBudget(ctx context.Context, src *image.NRGBA, w, h int, reserve func() preparationLease) (*image.NRGBA, error) {
 	lease := preparationLease{}
-	if reserve != nil && src.Bounds().Dx()*src.Bounds().Dy() >= minimumParallelPixels && (src.Bounds().Dx() != w || src.Bounds().Dy() != h) {
+	if reserve != nil && src.Bounds().Dx()*src.Bounds().Dy() >= imagePlaneSize && (src.Bounds().Dx() != w || src.Bounds().Dy() != h) {
 		lease = reserve()
 	}
 	defer lease.release()

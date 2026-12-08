@@ -23,6 +23,7 @@ type Result struct {
 	PredictionSHA256 string    `json:"-"`
 	URL              string    `json:"url,omitempty"`
 	SHA256           string    `json:"sha256"`
+	PHash            string    `json:"phash,omitempty"`
 	Label            string    `json:"label"`
 	ClassName        string    `json:"class_name,omitempty"`
 	LabelProfile     string    `json:"label_profile,omitempty"`
@@ -269,8 +270,9 @@ func (d Detector) infer(ctx context.Context, data []byte) (Result, error) {
 	case slot := <-s.engine.slots:
 		done(nil)
 		defer func() { s.engine.slots <- slot }()
-		if err := d.prepare(ctx, data, slot.input.GetData()); err != nil {
-			return Result{}, errors.Join(ErrPreprocess, err)
+		phash, err := d.preparePHash(ctx, data, slot.input.GetData())
+		if err != nil {
+			return Result{}, err
 		}
 		done = imagetiming.Measure(ctx, imagetiming.Inference)
 		probabilities, err := s.engine.run(ctx, slot)
@@ -280,6 +282,7 @@ func (d Detector) infer(ctx context.Context, data []byte) (Result, error) {
 		}
 		done = imagetiming.Measure(ctx, imagetiming.Result)
 		result, err := s.result(probabilities)
+		result.PHash = phash
 		done(err)
 		return result, err
 	}
