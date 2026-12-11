@@ -9,7 +9,7 @@ require (
 	github.com/ThreeDotsLabs/watermill v1.5.3
 	github.com/ThreeDotsLabs/watermill-redisstream v1.4.5
 	github.com/corona10/goimagehash v1.1.0
-	github.com/gen2brain/gav1d v0.4.0
+	github.com/gen2brain/gav1d v0.4.1
 	github.com/gin-contrib/cors v1.7.11
 	github.com/gin-contrib/logger v1.2.12
 	github.com/gin-contrib/requestid v1.0.10
