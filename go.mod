@@ -23,7 +23,7 @@ require (
 	github.com/rs/zerolog v1.35.1
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
-	github.com/woozymasta/png v1.2.0
+	github.com/woozymasta/png v1.3.0
 	github.com/yalue/onnxruntime_go v1.38.0
 	golang.org/x/image v0.48.0
 	golang.org/x/sync v0.25.0
